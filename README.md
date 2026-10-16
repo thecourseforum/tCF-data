@@ -16,3 +16,21 @@ The file uses the same columns as `load_semester` (mnemonic, number, instructors
 ## GitHub Action
 
 **Update course data** runs on the schedule in `.github/workflows/update-data.yml`, and when someone starts it from the Actions tab. The cron line runs once a day at 07:30 UTC. Edit that line to change the time. A scheduled run fetches today's term and every later published term, and does not fetch descriptions. A manual run can pass a single term, and can turn on descriptions to refresh every catalog description. A blank result is left unchanged. The job commits only the `data/<year>_<season>.csv` files that changed, in one commit.
+
+## Static site
+
+Every CSV under `data/` (semester files and grade files, including subfolders such as `data/grades/`) is published to a static site on S3 behind CloudFront. `scripts/build_site.py` copies the CSVs into `_site/data/`, writes `manifest.json`, and adds `site/index.html`, which lists the files.
+
+`.github/workflows/deploy.yml` builds, syncs to S3, and invalidates CloudFront. It runs on a push to `course-data` that touches `data/`, `site/`, or the build script. The daily **Update course data** run calls it after committing, because a push made with `GITHUB_TOKEN` does not start other workflows.
+
+### Infrastructure
+
+`infra/` is OpenTofu. It creates a private S3 bucket, a CloudFront distribution with origin access control, a GitHub OIDC provider, and a deploy role limited to this repo's `course-data` branch.
+
+```bash
+cd infra
+tofu init
+tofu apply
+```
+
+Then set these repository variables (Settings, Secrets and variables, Actions, Variables) from the outputs: `AWS_DEPLOY_ROLE_ARN` (`deploy_role_arn`), `AWS_REGION`, `SITE_BUCKET` (`bucket`), `CLOUDFRONT_DISTRIBUTION_ID` (`distribution_id`). State is local until a backend is configured.
