@@ -39,7 +39,12 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
 
       - name: Upload
-        run: aws s3 sync _site "s3://${{ vars.SITE_BUCKET }}" --delete
+        env:
+          BUCKET: s3://${{ vars.SITE_BUCKET }}
+        run: |
+          aws s3 sync _site "$BUCKET" --delete --exclude index.html --exclude manifest.json --cache-control "public, max-age=300"
+          aws s3 cp _site/manifest.json "$BUCKET/manifest.json" --cache-control "no-cache"
+          aws s3 cp _site/index.html "$BUCKET/index.html" --cache-control "no-cache"
 
       - name: Invalidate CDN
         run: aws cloudfront create-invalidation --distribution-id "${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}" --paths "/*"
