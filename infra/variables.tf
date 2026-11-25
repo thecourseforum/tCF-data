@@ -18,6 +18,25 @@ variable "github_branch" {
   default = "course-data"
 }
 
+variable "domain_name" {
+  type    = string
+  default = "data.course.forum"
+}
+
+variable "dns_zone_name" {
+  type    = string
+  default = "course.forum"
+}
+
+variable "dns_role_arn" {
+  type = string
+
+  validation {
+    condition     = can(regex("^arn:aws:iam::011713309463:role/.+", var.dns_role_arn))
+    error_message = "dns_role_arn must be an IAM role ARN in Route 53 account 011713309463."
+  }
+}
+
 variable "create_oidc_provider" {
   type    = bool
   default = true

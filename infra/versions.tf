@@ -12,3 +12,17 @@ terraform {
 provider "aws" {
   region = var.region
 }
+
+provider "aws" {
+  alias  = "us_east_1"
+  region = "us-east-1"
+}
+
+provider "aws" {
+  alias  = "dns"
+  region = "us-east-1"
+
+  assume_role {
+    role_arn = var.dns_role_arn
+  }
+}
