@@ -43,7 +43,7 @@ jobs:
         env:
           BUCKET: s3://${{ vars.SITE_BUCKET }}
         run: |
-          aws s3 sync _site "$BUCKET" --delete --exclude index.html --exclude manifest.json --cache-control "public, max-age=300"
+          aws s3 sync _site "$BUCKET" --delete --exclude index.html --exclude manifest.json --cache-control "public, max-age=0, s-maxage=86400"
           aws s3 cp _site/manifest.json "$BUCKET/manifest.json" --cache-control "no-cache"
           aws s3 cp _site/index.html "$BUCKET/index.html" --cache-control "no-cache"
 
