@@ -28,6 +28,11 @@ variable "dns_zone_name" {
   default = "course.forum"
 }
 
+variable "deployer_role_arn" {
+  type    = string
+  default = "arn:aws:iam::852302874134:role/tcf-data-deployer"
+}
+
 variable "dns_role_arn" {
   type    = string
   default = "arn:aws:iam::011713309463:role/tcf-data-dns"

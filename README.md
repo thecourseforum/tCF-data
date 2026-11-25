@@ -27,15 +27,17 @@ Every CSV under `data/` (semester files and grade files, including subfolders su
 
 `infra/` is OpenTofu. It creates a private S3 bucket, a CloudFront distribution with origin access control served at `data.course.forum`, a GitHub OIDC provider, and a deploy role limited to this repo's `course-data` branch. The certificate validation and alias records go in the `course.forum` zone in the Route 53 account (011713309463), through the `tcf-data-dns` role.
 
-`infra/bootstrap/` creates `tcf-data-dns` in the Route 53 account. It can only change `course.forum`, and only the AdministratorAccess SSO role in the opendata account (852302874134) can assume it. Apply it once with a Route 53 account profile that can create IAM roles:
+`infra/bootstrap/` creates `tcf-data-deployer` in the opendata account (852302874134). Only the AdministratorAccess SSO role in that account can assume it. It has `PowerUserAccess` plus the IAM permissions the site stack needs. Apply it once with an opendata AdministratorAccess profile:
 
 ```bash
 cd infra/bootstrap
 tofu init
-AWS_PROFILE=<route53-account-profile> tofu apply
+AWS_PROFILE=<opendata-admin-profile> tofu apply
 ```
 
-Then apply the site stack with an opendata AdministratorAccess profile:
+`tcf-data-dns` lives in the Route 53 account and is defined in the `dns/` module of `thecourseforum/infra`. It trusts only `tcf-data-deployer`, so apply it there after the bootstrap.
+
+Then apply the site stack with the same profile. OpenTofu assumes `tcf-data-deployer`, and from it `tcf-data-dns` for the Route 53 records:
 
 ```bash
 cd infra
