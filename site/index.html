@@ -18,14 +18,17 @@ small { opacity: .7; }
 <div id="list">Loading…</div>
 <script>
 const size = b => b > 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.ceil(b / 1024) + " KB";
-fetch("manifest.json").then(r => r.json()).then(({ files }) => {
+const root = document.getElementById("list");
+fetch("manifest.json").then(r => {
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}).then(({ files }) => {
   const groups = {};
   for (const f of files) {
     const parts = f.path.split("/").slice(1);
     const group = parts.length > 1 ? parts.slice(0, -1).join("/") : "semesters";
     (groups[group] ||= []).push(f);
   }
-  const root = document.getElementById("list");
   root.textContent = "";
   for (const [group, items] of Object.entries(groups)) {
     const h = document.createElement("h2");
@@ -43,6 +46,8 @@ fetch("manifest.json").then(r => r.json()).then(({ files }) => {
     }
     root.append(h, ul);
   }
+}).catch(() => {
+  root.textContent = "Could not load the file list.";
 });
 </script>
 </body>
