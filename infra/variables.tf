@@ -17,3 +17,8 @@ variable "github_branch" {
   type    = string
   default = "course-data"
 }
+
+variable "create_oidc_provider" {
+  type    = bool
+  default = true
+}
