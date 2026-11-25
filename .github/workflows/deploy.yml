@@ -7,6 +7,7 @@ on:
       - "data/**"
       - "site/**"
       - "scripts/build_site.py"
+      - ".github/workflows/deploy.yml"
   workflow_call:
   workflow_dispatch:
 
