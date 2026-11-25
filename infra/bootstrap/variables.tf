@@ -1,7 +1,3 @@
-variable "dns_profile" {
-  type = string
-}
-
 variable "project" {
   type    = string
   default = "tcf-data"

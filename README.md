@@ -32,7 +32,7 @@ Every CSV under `data/` (semester files and grade files, including subfolders su
 ```bash
 cd infra/bootstrap
 tofu init
-tofu apply -var dns_profile=<route53-account-profile>
+AWS_PROFILE=<route53-account-profile> tofu apply
 ```
 
 Then apply the site stack with an opendata AdministratorAccess profile:
