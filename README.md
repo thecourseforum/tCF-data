@@ -35,4 +35,4 @@ tofu apply
 
 If the AWS account already has a GitHub OIDC provider (`token.actions.githubusercontent.com`), run `tofu apply -var create_oidc_provider=false` to use it instead of creating one.
 
-Then set these repository variables (Settings, Secrets and variables, Actions, Variables) from the outputs: `AWS_DEPLOY_ROLE_ARN` (`deploy_role_arn`), `AWS_REGION`, `SITE_BUCKET` (`bucket`), `CLOUDFRONT_DISTRIBUTION_ID` (`distribution_id`). State is local until a backend is configured.
+Then set these repository variables (Settings, Secrets and variables, Actions, Variables) from the outputs: `AWS_DEPLOY_ROLE_ARN` (`deploy_role_arn`), `AWS_REGION` (`region`), `SITE_BUCKET` (`bucket`), `CLOUDFRONT_DISTRIBUTION_ID` (`distribution_id`). State is local until a backend is configured.

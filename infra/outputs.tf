@@ -10,6 +10,10 @@ output "distribution_id" {
   value = aws_cloudfront_distribution.site.id
 }
 
+output "region" {
+  value = var.region
+}
+
 output "deploy_role_arn" {
   value = aws_iam_role.deploy.arn
 }
