@@ -25,12 +25,22 @@ Every CSV under `data/` (semester files and grade files, including subfolders su
 
 ### Infrastructure
 
-`infra/` is OpenTofu. It creates a private S3 bucket, a CloudFront distribution with origin access control served at `data.course.forum`, a GitHub OIDC provider, and a deploy role limited to this repo's `course-data` branch. The certificate validation and alias records go in the `course.forum` zone in the Route 53 account, through a role passed as `dns_role_arn`.
+`infra/` is OpenTofu. It creates a private S3 bucket, a CloudFront distribution with origin access control served at `data.course.forum`, a GitHub OIDC provider, and a deploy role limited to this repo's `course-data` branch. The certificate validation and alias records go in the `course.forum` zone in the Route 53 account (011713309463), through the `tcf-data-dns` role.
+
+`infra/bootstrap/` creates `tcf-data-dns` in the Route 53 account. It can only change `course.forum`, and only the AdministratorAccess SSO role in the opendata account (852302874134) can assume it. Apply it once with a Route 53 account profile that can create IAM roles:
+
+```bash
+cd infra/bootstrap
+tofu init
+tofu apply -var dns_profile=<route53-account-profile>
+```
+
+Then apply the site stack with an opendata AdministratorAccess profile:
 
 ```bash
 cd infra
 tofu init
-tofu apply -var dns_role_arn=arn:aws:iam::011713309463:role/<role>
+AWS_PROFILE=<opendata-admin-profile> tofu apply
 ```
 
 If the AWS account already has a GitHub OIDC provider (`token.actions.githubusercontent.com`), run `tofu apply -var create_oidc_provider=false` to use it instead of creating one.

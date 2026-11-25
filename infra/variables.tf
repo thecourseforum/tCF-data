@@ -29,7 +29,8 @@ variable "dns_zone_name" {
 }
 
 variable "dns_role_arn" {
-  type = string
+  type    = string
+  default = "arn:aws:iam::011713309463:role/tcf-data-dns"
 
   validation {
     condition     = can(regex("^arn:aws:iam::011713309463:role/.+", var.dns_role_arn))

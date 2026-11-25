@@ -1,5 +1,5 @@
 .venv/
 _site/
-infra/.terraform/
+infra/**/.terraform/
 *.tfstate
 *.tfstate.*
