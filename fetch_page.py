@@ -3,14 +3,13 @@
 Class search supplies sections, one page at a time. Known attribute codes map
 to Disciplines and Cost; ClassDetails is used only for an unknown code.
 Pass --descriptions to fill catalog text. Without that flag, stored descriptions are kept.
-With no argument, the term comes from today's date.
 """
 
 import csv
 import io
 import os
 import sys
-from datetime import date
+from datetime import date, timedelta
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -122,6 +121,40 @@ def term_for_date(today=None):
     """SIS term for a calendar date."""
     year, _, season = semester_for_date(today).partition("_")
     return f"1{int(year) % 100:02d}{_SEASON_DIGITS[season]}"
+
+
+_TERM_SEASONS = ("1", "2", "6", "8")
+
+
+def next_term(term):
+    digits = str(term)
+    semester_for_term(digits)
+    index = _TERM_SEASONS.index(digits[3])
+    if index + 1 < len(_TERM_SEASONS):
+        return digits[:3] + _TERM_SEASONS[index + 1]
+    return f"1{(int(digits[1:3]) + 1) % 100:02d}{_TERM_SEASONS[0]}"
+
+
+def _second_friday(year, month):
+    first = date(year, month, 1)
+    return first + timedelta(days=(4 - first.weekday()) % 7 + 7)
+
+
+def publish_date(term):
+    digits = str(term)
+    semester_for_term(digits)
+    year = 2000 + int(digits[1:3])
+    if digits[3] in ("1", "2"):
+        return _second_friday(year - 1, 10)
+    return _second_friday(year, 3)
+
+
+def terms_to_sync(today=None):
+    today = date.today() if today is None else today
+    terms = [term_for_date(today)]
+    while publish_date(next_term(terms[-1])) <= today:
+        terms.append(next_term(terms[-1]))
+    return terms
 
 
 _SEASON_NAMES = {"1": "january", "2": "spring", "6": "summer", "8": "fall"}
@@ -480,6 +513,8 @@ def fetch_pages(term):
     """Every class-search page for one term, one page at a time on one session."""
     session = create_session()
     first = _page_payload(session, term, 1)
+    if not first["classes"]:
+        return [], 0, session
     total_pages = validate_first(first)
     seen = set()
     classes = take_page(first, 1, total_pages, seen) if total_pages else []
@@ -501,24 +536,39 @@ def main(argv):
             term = arg
         else:
             raise SystemExit("usage: python fetch_page.py [--descriptions] [sis-term]")
-    if term is None:
-        term = term_for_date()
-    classes, page_count, session = fetch_pages(term)
-    if not classes:
-        raise SystemExit("SIS returned no sections; existing file was kept.")
-    fill_attributes(classes, session, term)
-    if descriptions:
-        fill_descriptions(classes, session, term)
-    # Write only after every request succeeds, so a failed run cannot replace the file.
-    path, semester, changed = write_csv(term, classes)
-    if changed:
-        print(f"updated {changed} classes in {path} ({len(classes)} classes, {page_count} pages)")
-    else:
-        print(f"{path} already matches ({len(classes)} classes, {page_count} pages)")
+    terms = [term] if term is not None else terms_to_sync()
+    fetched = []
+    for index, current in enumerate(terms):
+        classes, page_count, session = fetch_pages(current)
+        if not classes:
+            if index == 0:
+                raise SystemExit(
+                    f"SIS returned no sections for {current}; existing files were kept."
+                )
+            print(f"{semester_for_term(current)} ({current}) has no sections yet; skipped")
+            continue
+        fill_attributes(classes, session, current)
+        if descriptions:
+            fill_descriptions(classes, session, current)
+        fetched.append((current, classes, page_count))
+    updated_terms = []
+    updated_semesters = []
+    for current, classes, page_count in fetched:
+        path, semester, changed = write_csv(current, classes)
+        if changed:
+            print(
+                f"updated {changed} classes in {path} ({len(classes)} classes, {page_count} pages)"
+            )
+            updated_terms.append(current)
+            updated_semesters.append(semester)
+        else:
+            print(f"{path} already matches ({len(classes)} classes, {page_count} pages)")
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
         with open(output, "a", encoding="utf-8") as handle:
-            handle.write(f"term={term}\nsemester={semester}\n")
+            handle.write(
+                f"term={', '.join(updated_terms)}\nsemester={', '.join(updated_semesters)}\n"
+            )
 
 
 if __name__ == "__main__":

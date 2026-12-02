@@ -55,6 +55,75 @@ class TermTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             fetch_page.semester_for_term("nope")
 
+    def test_next_term_walks_seasons_and_years(self):
+        self.assertEqual(fetch_page.next_term("1268"), "1271")
+        self.assertEqual(fetch_page.next_term("1271"), "1272")
+        self.assertEqual(fetch_page.next_term("1272"), "1276")
+        self.assertEqual(fetch_page.next_term("1276"), "1278")
+        self.assertEqual(fetch_page.next_term("1298"), "1301")
+
+    def test_publish_dates_match_registrar_emails(self):
+        self.assertEqual(fetch_page.publish_date("1261"), date(2025, 10, 10))
+        self.assertEqual(fetch_page.publish_date("1262"), date(2025, 10, 10))
+        self.assertEqual(fetch_page.publish_date("1266"), date(2026, 3, 13))
+        self.assertEqual(fetch_page.publish_date("1268"), date(2026, 3, 13))
+        self.assertEqual(fetch_page.publish_date("1272"), date(2026, 10, 9))
+        self.assertEqual(fetch_page.publish_date("1278"), date(2027, 3, 12))
+
+    def test_sync_adds_terms_once_published(self):
+        self.assertEqual(fetch_page.terms_to_sync(date(2026, 10, 8)), ["1268"])
+        self.assertEqual(fetch_page.terms_to_sync(date(2026, 10, 9)), ["1268", "1271", "1272"])
+        self.assertEqual(fetch_page.terms_to_sync(date(2026, 12, 1)), ["1268", "1271", "1272"])
+        self.assertEqual(fetch_page.terms_to_sync(date(2027, 1, 4)), ["1271", "1272"])
+        self.assertEqual(fetch_page.terms_to_sync(date(2027, 3, 11)), ["1272"])
+        self.assertEqual(fetch_page.terms_to_sync(date(2027, 3, 12)), ["1272", "1276", "1278"])
+        self.assertEqual(fetch_page.terms_to_sync(date(2027, 5, 17)), ["1276", "1278"])
+
+
+class SyncTests(unittest.TestCase):
+    def setUp(self):
+        self.written = []
+
+    def run_main(self, pages, argv=("fetch_page.py",)):
+        written = self.written
+
+        def fake_fetch(term):
+            result = pages[term]
+            if isinstance(result, BaseException):
+                raise result
+            return result, 1, None
+
+        def fake_write(term, classes):
+            written.append(term)
+            return f"data/{term}.csv", fetch_page.semester_for_term(term), len(classes)
+
+        with (
+            patch.object(fetch_page, "terms_to_sync", return_value=list(pages)),
+            patch.object(fetch_page, "fetch_pages", side_effect=fake_fetch),
+            patch.object(fetch_page, "fill_attributes"),
+            patch.object(fetch_page, "write_csv", side_effect=fake_write),
+            patch.dict("os.environ", {"GITHUB_OUTPUT": ""}),
+        ):
+            fetch_page.main(list(argv))
+        return written
+
+    def test_unpublished_later_term_is_skipped(self):
+        written = self.run_main({"1268": [course()], "1271": [], "1272": [course()]})
+        self.assertEqual(written, ["1268", "1272"])
+
+    def test_empty_current_term_fails(self):
+        with self.assertRaises(SystemExit):
+            self.run_main({"1268": [], "1272": [course()]})
+
+    def test_a_failed_term_writes_nothing(self):
+        with self.assertRaises(SystemExit):
+            self.run_main({"1268": [course()], "1272": SystemExit("SIS request failed")})
+        self.assertEqual(self.written, [])
+
+    def test_explicit_term_fetches_only_that_term(self):
+        written = self.run_main({"1272": [course()], "1268": [course()]}, ("fetch_page.py", "1272"))
+        self.assertEqual(written, ["1272"])
+
 
 class ListingTests(unittest.TestCase):
     def test_meeting_time_keeps_day_case(self):
@@ -130,6 +199,14 @@ class PageTests(unittest.TestCase):
         self.assertEqual(fetch_page.validate_first({"pageCount": 2, "classes": [{"class_nbr": 1}]}), 2)
         with self.assertRaises(SystemExit):
             fetch_page.validate_first({"pageCount": 2, "classes": []})
+
+    def test_unpublished_term_has_no_classes(self):
+        payload = {"pageCount": 1, "classes": []}
+        with (
+            patch.object(fetch_page, "create_session", return_value=None),
+            patch.object(fetch_page, "_page_payload", return_value=payload),
+        ):
+            self.assertEqual(fetch_page.fetch_pages("1276"), ([], 0, None))
 
     def test_repeated_page_stops_the_run(self):
         seen = set()
