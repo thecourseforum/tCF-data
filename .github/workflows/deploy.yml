@@ -1,0 +1,52 @@
+name: Deploy site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "data/**"
+      - "site/**"
+      - "scripts/build_site.py"
+      - ".github/workflows/deploy.yml"
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-site
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          python-version: "3.12"
+
+      - name: Build site
+        run: uv run --no-project python scripts/build_site.py _site
+
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Upload
+        env:
+          BUCKET: s3://${{ vars.SITE_BUCKET }}
+        run: |
+          aws s3 sync _site "$BUCKET" --delete --exclude index.html --exclude manifest.json --cache-control "public, max-age=0, s-maxage=86400"
+          aws s3 cp _site/manifest.json "$BUCKET/manifest.json" --cache-control "no-cache"
+          aws s3 cp _site/index.html "$BUCKET/index.html" --cache-control "no-cache"
+
+      - name: Invalidate CDN
+        run: aws cloudfront create-invalidation --distribution-id "${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}" --paths "/*"

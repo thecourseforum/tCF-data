@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tCF Data</title>
+<style>
+:root { color-scheme: light dark; }
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; }
+h2 { margin-top: 2rem; text-transform: capitalize; }
+ul { list-style: none; padding: 0; }
+li { display: flex; justify-content: space-between; padding: .25rem 0; border-bottom: 1px solid #8884; }
+small { opacity: .7; }
+</style>
+</head>
+<body>
+<h1>tCF Data</h1>
+<div id="list">Loading…</div>
+<script>
+const size = b => b > 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.ceil(b / 1024) + " KB";
+const root = document.getElementById("list");
+fetch("manifest.json").then(r => {
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}).then(({ files }) => {
+  const groups = {};
+  for (const f of files) {
+    const parts = f.path.split("/").slice(1);
+    const group = parts.length > 1 ? parts.slice(0, -1).join("/") : "semesters";
+    (groups[group] ||= []).push(f);
+  }
+  root.textContent = "";
+  for (const [group, items] of Object.entries(groups)) {
+    const h = document.createElement("h2");
+    h.textContent = group;
+    const ul = document.createElement("ul");
+    for (const f of items) {
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = f.path;
+      a.textContent = f.path.split("/").pop();
+      const s = document.createElement("small");
+      s.textContent = size(f.bytes);
+      li.append(a, s);
+      ul.append(li);
+    }
+    root.append(h, ul);
+  }
+}).catch(() => {
+  root.textContent = "Could not load the file list.";
+});
+</script>
+</body>
+</html>
