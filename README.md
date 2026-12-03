@@ -21,11 +21,11 @@ The file uses the same columns as `load_semester` (mnemonic, number, instructors
 
 Every CSV under `data/` (semester files and grade files, including subfolders such as `data/grades/`) is published to a static site on S3 behind CloudFront. `scripts/build_site.py` copies the CSVs into `_site/data/`, writes `manifest.json`, and adds `site/index.html`, which lists the files.
 
-`.github/workflows/deploy.yml` builds, syncs to S3, and invalidates CloudFront. It runs on a push to `course-data` that touches `data/`, `site/`, or the build script. The daily **Update course data** run calls it after committing, because a push made with `GITHUB_TOKEN` does not start other workflows.
+`.github/workflows/deploy.yml` builds, syncs to S3, and invalidates CloudFront. It runs on a push to `main` that touches `data/`, `site/`, or the build script. The daily **Update course data** run calls it after committing, because a push made with `GITHUB_TOKEN` does not start other workflows.
 
 ### Infrastructure
 
-`infra/` is OpenTofu. It creates a private S3 bucket, a CloudFront distribution with origin access control served at `data.course.forum`, a GitHub OIDC provider, and a deploy role limited to this repo's `course-data` branch. The certificate validation and alias records go in the `course.forum` zone in the Route 53 account (011713309463), through the `tcf-data-dns` role.
+`infra/` is OpenTofu. It creates a private S3 bucket, a CloudFront distribution with origin access control served at `data.course.forum`, a GitHub OIDC provider, and a deploy role limited to this repo's `main` branch. The certificate validation and alias records go in the `course.forum` zone in the Route 53 account (011713309463), through the `tcf-data-dns` role.
 
 `infra/bootstrap/` creates `tcf-data-deployer` in the opendata account (852302874134). Only the AdministratorAccess SSO role in that account can assume it. It has `PowerUserAccess` plus the IAM permissions the site stack needs. Apply it once with an opendata AdministratorAccess profile:
 

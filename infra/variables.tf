@@ -15,7 +15,7 @@ variable "github_repo" {
 
 variable "github_branch" {
   type    = string
-  default = "course-data"
+  default = "main"
 }
 
 variable "domain_name" {
