@@ -19,7 +19,13 @@ The file uses the same columns as `load_semester` (mnemonic, number, instructors
 
 ## Static site
 
-Every CSV under `data/` (semester files and grade files, including subfolders such as `data/grades/`) is published to a static site on S3 behind CloudFront. `scripts/build_site.py` copies the CSVs into `_site/data/`, writes `manifest.json`, and adds `site/index.html`, which lists the files.
+Every CSV under `data/` except `data/grade_data/test/` is published to a static site on S3 behind CloudFront. `scripts/build_site.py` writes the site into `_site/` as plain HTML and text, so tools that do not run JavaScript can read it:
+
+- `data/<year>_<season>.csv` and `data/course_data/` are both published under `data/course_data/`. The current terms stay at the top of `data/` in this repository because `fetch_course_csv` in theCourseForum2 downloads them from there.
+- Each course term is also split by department into `data/course_data/<year>_<season>/<MNEMONIC>.csv`, with an `index.html` listing the departments. Whole-term files run to several MB, which chatbot fetch tools cut off.
+- `index.html` lists every file, newest term first. `llms.txt` gives the URL patterns, the terms and what each column means. `manifest.json` lists the whole-term files and their sizes. `sitemap.xml` lists the pages, and `robots.txt` (from `site/`) points to it. `site/style.css` is the shared stylesheet.
+
+Run `python scripts/build_site.py` to build into `_site/`.
 
 `.github/workflows/deploy.yml` builds, syncs to S3, and invalidates CloudFront. It runs on a push to `main` that touches `data/`, `site/`, or the build script. The daily **Update course data** run calls it after committing, because a push made with `GITHUB_TOKEN` does not start other workflows.
 
