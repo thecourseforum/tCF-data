@@ -154,10 +154,7 @@ def index_page(groups):
     blocks = ['<div class="columns">\n' + "\n".join(paired) + "\n</div>"] if paired else []
     blocks.extend(sections.values())
     body = (
-        "<h1>Data</h1>\n"
-        '<p class="lead">Course listings, grade distributions and student organizations at the University of Virginia, '
-        "as CSV files with a header row.</p>\n"
-        + "\n".join(blocks)
+        "<h1>Data</h1>\n" + "\n".join(blocks)
     )
     return page("tCF Data", body)
 
