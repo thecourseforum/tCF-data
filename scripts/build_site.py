@@ -71,10 +71,6 @@ def term_label(name):
     return f"{match[2].capitalize()} {match[1]}" if match else name
 
 
-def size(n):
-    return f"{n / 1048576:.1f} MB" if n > 1048576 else f"{-(-n // 1024)} KB"
-
-
 def sources(data):
     found = {}
     ordered = sorted(data.rglob("*.csv"), key=lambda p: (-len(p.relative_to(data).parts), p))
@@ -119,8 +115,8 @@ def index_page(groups):
     sections = {}
     for group, files in groups.items():
         items = []
-        for path, nbytes in files:
-            items.append(f"<li>{link('/' + path, term_label(Path(path).stem))}<span> <small>{size(nbytes)}</small></span></li>")
+        for path, _ in files:
+            items.append(f"<li>{link('/' + path, term_label(Path(path).stem))}</li>")
         sections[group] = f"<section>\n<h2>{html.escape(GROUPS.get(group, group))}</h2>\n<ul>\n" + "\n".join(items) + "\n</ul>\n</section>"
     paired = [sections.pop(group) for group in ("course_data", "grade_data") if group in sections]
     blocks = ['<div class="columns">\n' + "\n".join(paired) + "\n</div>"] if paired else []
