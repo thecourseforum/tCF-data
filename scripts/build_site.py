@@ -116,18 +116,21 @@ def link(href, text):
 
 
 def index_page(groups):
-    sections = []
+    sections = {}
     for group, files in groups.items():
         items = []
         for path, nbytes in files:
             items.append(f"<li>{link('/' + path, term_label(Path(path).stem))}<span> <small>{size(nbytes)}</small></span></li>")
-        sections.append(f"<h2>{html.escape(GROUPS.get(group, group))}</h2>\n<ul>\n" + "\n".join(items) + "\n</ul>")
+        sections[group] = f"<section>\n<h2>{html.escape(GROUPS.get(group, group))}</h2>\n<ul>\n" + "\n".join(items) + "\n</ul>\n</section>"
+    paired = [sections.pop(group) for group in ("course_data", "grade_data") if group in sections]
+    blocks = ['<div class="columns">\n' + "\n".join(paired) + "\n</div>"] if paired else []
+    blocks.extend(sections.values())
     body = (
         "<h1>tCF Data</h1>\n"
         "<p>Course listings, grade distributions and student organizations at the University of Virginia, "
         "from theCourseForum. Every file is a CSV with a header row. "
         f"{link('/llms.txt', 'llms.txt')} lists the URL patterns and what each column means.</p>\n"
-        + "\n".join(sections)
+        + "\n".join(blocks)
     )
     return page("tCF Data", body)
 
