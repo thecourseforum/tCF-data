@@ -108,13 +108,13 @@ def page(title, body):
 <header class="header">
 <div class="header__inner">
 <a href="/" class="header__logo"><img src="/logo.svg" alt="" width="32" height="32"><span>theCourseForum</span><span class="header__tag">Data</span></a>
-<nav class="header__nav"><a href="/llms.txt">llms.txt</a><a href="https://thecourseforum.com">theCourseForum</a></nav>
+<nav class="header__nav"><a href="https://thecourseforum.com">theCourseForum</a></nav>
 </div>
 </header>
 <main>
 {body}
 </main>
-<footer class="footer">A student-run nonprofit CIO at the University of Virginia.</footer>
+<footer class="footer">A student-run nonprofit CIO at the University of Virginia. <a href="/llms.txt">llms.txt</a></footer>
 </body>
 </html>
 """
@@ -156,8 +156,7 @@ def index_page(groups):
     body = (
         "<h1>Data</h1>\n"
         '<p class="lead">Course listings, grade distributions and student organizations at the University of Virginia, '
-        "as CSV files with a header row. "
-        f"{link('/llms.txt', 'llms.txt')} lists the URL patterns and what each column means.</p>\n"
+        "as CSV files with a header row.</p>\n"
         + "\n".join(blocks)
     )
     return page("tCF Data", body)

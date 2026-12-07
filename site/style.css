@@ -55,6 +55,8 @@ h1 { margin: 0 0 .5rem; font-size: 2.25rem; font-weight: 600; letter-spacing: -0
 .terms tr + tr > * { border-top: 1px solid var(--border-muted); }
 
 .footer { padding: 1.5rem; border-top: 1px solid var(--border); text-align: center; font-size: .875rem; color: var(--fg-muted); }
+.footer a { margin-left: .75rem; color: var(--fg-muted); }
+.footer a:hover { color: var(--fg); }
 
 @media (max-width: 48rem) {
   .columns { grid-template-columns: 1fr; }
