@@ -98,10 +98,23 @@ def page(title, body):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{html.escape(title)}</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<header class="header">
+<div class="header__inner">
+<a href="/" class="header__logo"><img src="/logo.svg" alt="" width="32" height="32"><span>theCourseForum</span><span class="header__tag">Data</span></a>
+<nav class="header__nav"><a href="/llms.txt">llms.txt</a><a href="https://thecourseforum.com">theCourseForum</a></nav>
+</div>
+</header>
+<main>
 {body}
+</main>
+<footer class="footer">A student-run nonprofit CIO at the University of Virginia.</footer>
 </body>
 </html>
 """
@@ -111,20 +124,39 @@ def link(href, text):
     return f'<a href="{html.escape(href)}">{html.escape(text)}</a>'
 
 
+def term_table(files):
+    years = {}
+    others = []
+    for path, _ in files:
+        match = TERM.fullmatch(Path(path).stem)
+        if match:
+            years.setdefault(match[1], {})[match[2]] = path
+        else:
+            others.append(path)
+    rows = []
+    for year in sorted(years, reverse=True):
+        cells = "".join(
+            f"<td>{link('/' + years[year][season], season.capitalize())}</td>" if season in years[year] else "<td></td>"
+            for season in SEASON_ORDER
+        )
+        rows.append(f"<tr><th>{year}</th>{cells}</tr>")
+    parts = ['<table class="terms">\n' + "\n".join(rows) + "\n</table>"] if rows else []
+    if others:
+        parts.append("<ul>\n" + "\n".join(f"<li>{link('/' + path, Path(path).name)}</li>" for path in others) + "\n</ul>")
+    return "\n".join(parts)
+
+
 def index_page(groups):
     sections = {}
     for group, files in groups.items():
-        items = []
-        for path, _ in files:
-            items.append(f"<li>{link('/' + path, term_label(Path(path).stem))}</li>")
-        sections[group] = f"<section>\n<h2>{html.escape(GROUPS.get(group, group))}</h2>\n<ul>\n" + "\n".join(items) + "\n</ul>\n</section>"
+        sections[group] = f'<section class="card">\n<h2>{html.escape(GROUPS.get(group, group))}</h2>\n{term_table(files)}\n</section>'
     paired = [sections.pop(group) for group in ("course_data", "grade_data") if group in sections]
     blocks = ['<div class="columns">\n' + "\n".join(paired) + "\n</div>"] if paired else []
     blocks.extend(sections.values())
     body = (
-        "<h1>tCF Data</h1>\n"
-        "<p>Course listings, grade distributions and student organizations at the University of Virginia, "
-        "from theCourseForum. Every file is a CSV with a header row. "
+        "<h1>Data</h1>\n"
+        '<p class="lead">Course listings, grade distributions and student organizations at the University of Virginia, '
+        "as CSV files with a header row. "
         f"{link('/llms.txt', 'llms.txt')} lists the URL patterns and what each column means.</p>\n"
         + "\n".join(blocks)
     )
