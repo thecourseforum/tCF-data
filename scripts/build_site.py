@@ -120,8 +120,8 @@ def page(title, body):
 """
 
 
-def link(href, text):
-    return f'<a href="{html.escape(href)}">{html.escape(text)}</a>'
+def link(href, text, download=False):
+    return f'<a href="{html.escape(href)}"{" download" if download else ""}>{html.escape(text)}</a>'
 
 
 def term_table(files):
@@ -136,13 +136,13 @@ def term_table(files):
     rows = []
     for year in sorted(years, reverse=True):
         cells = "".join(
-            f"<td>{link('/' + years[year][season], season.capitalize())}</td>" if season in years[year] else "<td></td>"
+            f"<td>{link('/' + years[year][season], season.capitalize(), download=True)}</td>" if season in years[year] else "<td></td>"
             for season in SEASON_ORDER
         )
         rows.append(f"<tr><th>{year}</th>{cells}</tr>")
     parts = ['<table class="terms">\n' + "\n".join(rows) + "\n</table>"] if rows else []
     if others:
-        parts.append("<ul>\n" + "\n".join(f"<li>{link('/' + path, Path(path).name)}</li>" for path in others) + "\n</ul>")
+        parts.append("<ul>\n" + "\n".join(f"<li>{link('/' + path, Path(path).name, download=True)}</li>" for path in others) + "\n</ul>")
     return "\n".join(parts)
 
 
