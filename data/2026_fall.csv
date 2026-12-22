@@ -6661,7 +6661,7 @@ ClassNumber,Mnemonic,Number,Section,Type,Units,Instructor1,Days1,Room1,MeetingDa
 18286,MICR,9999,001,IND,1 - 12,Amy Bouton,TBA,***,08/25/2026 - 12/08/2026,,,,,,,,,,,,,Non-Topical Research,,Open,0,30,0,199,"For doctoral dissertation, taken under the supervision of a dissertation director.",,
 18287,MICR,9999,003,IND,1 - 12,Michael Brown,TBA,***,08/25/2026 - 12/08/2026,,,,,,,,,,,,,Non-Topical Research,,Open,1,30,0,199,"For doctoral dissertation, taken under the supervision of a dissertation director.",,
 18289,MICR,9999,005,IND,1 - 12,Melissa Kendall,TBA,***,08/25/2026 - 12/08/2026,,,,,,,,,,,,,Non-Topical Research,,Open,0,30,0,199,"For doctoral dissertation, taken under the supervision of a dissertation director.",,
-18290,MICR,9999,006,IND,1 - 12,Judith Woodfolk,TBA,***,08/25/2026 - 12/08/2026,,,,,,,,,,,,,Non-Topical Research,,Open,1,30,0,199,"For doctoral dissertation, taken under the supervision of a dissertation director.",,
+18290,MICR,9999,006,IND,1 - 12,Judith Woodfolk,TBA,***,08/25/2026 - 12/08/2026,,,,,,,,,,,,,Non-Topical Research,,Open,2,30,0,199,"For doctoral dissertation, taken under the supervision of a dissertation director.",,
 18291,MICR,9999,007,IND,1 - 12,William Petri,TBA,***,08/25/2026 - 12/08/2026,,,,,,,,,,,,,Non-Topical Research,,Open,4,30,0,199,"For doctoral dissertation, taken under the supervision of a dissertation director.",,
 18292,MICR,9999,008,IND,1 - 12,Kodi Ravichandran,TBA,***,08/25/2026 - 12/08/2026,,,,,,,,,,,,,Non-Topical Research,,Open,0,30,0,199,"For doctoral dissertation, taken under the supervision of a dissertation director.",,
 18293,MICR,9999,009,IND,1 - 12,James Casanova,TBA,***,08/25/2026 - 12/08/2026,,,,,,,,,,,,,Non-Topical Research,,Open,0,30,0,199,"For doctoral dissertation, taken under the supervision of a dissertation director.",,
@@ -9738,3 +9738,4 @@ ClassNumber,Mnemonic,Number,Section,Type,Units,Instructor1,Days1,Room1,MeetingDa
 22245,ENGI,8100,034,PRA,1 - 12,Matthew Dwyer,TBA,***,08/25/2026 - 12/08/2026,,,,,,,,,,,,,Graduate Engineering Internship and Practical Training,,Open,1,30,0,0,,,
 22246,SPAN,3050,002,Lecture,3,Alicia Lopez Opere,TuTh 11:00am - 12:15pm,***,08/25/2026 - 12/08/2026,,,,,,,,,,,,,Spanish for Medical Professionals,,Open,0,18,0,99,,Cultures & Societies of the World,
 22247,PHAR,9999,027,IND,1 - 12,Kelsey Voss,TBA,***,08/25/2026 - 12/08/2026,,,,,,,,,,,,,Non-Topical Research,,Open,0,30,0,0,,,
+22248,MAE,6555,001,Lecture,3,Matthew Panzer,TBA,***,08/25/2026 - 12/08/2026,,,,,,,,,,,,,Special Topics in Distance Learning,,Open,0,1,0,0,,,
