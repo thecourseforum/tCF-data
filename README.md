@@ -17,6 +17,22 @@ The file uses the same columns as `load_semester` (mnemonic, number, instructors
 
 **Update course data** runs on the schedule in `.github/workflows/update-data.yml`, and when someone starts it from the Actions tab. The cron line runs once a day at 07:30 UTC. Edit that line to change the time. A scheduled run fetches today's term and every later published term, and does not fetch descriptions. A manual run can pass a single term, and can turn on descriptions to refresh every catalog description. A blank result is left unchanged. The job commits only the `data/<year>_<season>.csv` files that changed, in one commit.
 
+## Grade data
+
+`fetch_grade_data.py` reads UVA's [FOIA grade distribution app](https://ira.virginia.edu/university-data-home/grade-distribution-last-5-years) and writes `data/grade_data/<year>_<season>.csv`.
+
+```bash
+uv run python fetch_grade_data.py
+uv run python fetch_grade_data.py 2026_spring
+uv run python fetch_grade_data.py --compare
+```
+
+With no argument, the script fetches every term in the app that has no CSV yet, and does not touch existing files. A term UVA lists without grades is skipped until it has some. UVA can add or correct grades after a term first appears, and the daily run does not pick those up. Pass a term to fetch it again and replace its file. `--compare` prints the differences for that term, or for the two newest terms, and writes nothing.
+
+Instructor names come from the term's course file, because UVA's app uses legal names. When a section lists several instructors, the script picks the one closest to UVA's primary instructor.
+
+**Update grade data** (`.github/workflows/update-grade-data.yml`) runs the script once a day at 08:00 UTC, commits any new files, and deploys the site.
+
 ## Static site
 
 Every CSV under `data/` (semester files and grade files, including subfolders such as `data/grades/`) is published to a static site on S3 behind CloudFront. `scripts/build_site.py` copies the CSVs into `_site/data/`, writes `manifest.json`, and adds `site/index.html`, which lists the files.

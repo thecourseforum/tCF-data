@@ -6,6 +6,7 @@ dependencies = [
     "certifi>=2026.10.19",
     "requests>=2.31.0,<3",
     "urllib3>=2.0.0,<3",
+    "websocket-client>=1.8.0,<2",
 ]
 
 [tool.uv]

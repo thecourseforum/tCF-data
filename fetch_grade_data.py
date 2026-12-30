@@ -1,6 +1,6 @@
 """Fetch grades from UVA's FOIA Grade Distribution app.
 
-Run with: uv run --with websocket-client python fetch_grade_data.py
+Run with: uv run python fetch_grade_data.py
 """
 
 import argparse
@@ -8,10 +8,13 @@ import csv
 import io
 import json
 import re
+import sys
+import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+import certifi
 import requests
 import websocket
 
@@ -28,7 +31,8 @@ TIMEOUT = 120
 MAX_CELLS = 10000
 SEASON_ORDER = {"January": 1, "Spring": 2, "Summer": 3, "Fall": 4}
 
-DEFAULT_OUTPUT_DIR = Path("data/grade_data")
+DATA_DIR = Path(__file__).resolve().parent / "data"
+DEFAULT_OUTPUT_DIR = DATA_DIR / "grade_data"
 
 # Grade buckets published by the FOIA app, in load_grades column order.
 GRADE_COLUMNS = ["A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "DFW"]
@@ -82,6 +86,10 @@ SECTION_DIMENSIONS = [
 ]
 
 
+class NoGrades(SystemExit):
+    pass
+
+
 class QlikEngine:
     """Minimal JSON-RPC client for the Qlik Engine API over WebSocket."""
 
@@ -92,6 +100,7 @@ class QlikEngine:
             f"wss://{HOST}/app/{app_id}",
             origin=f"https://{HOST}",
             timeout=TIMEOUT,
+            sslopt={"ca_certs": certifi.where()},
         )
         self.doc = self.call(-1, "OpenDoc", {"qDocName": app_id})["qReturn"]["qHandle"]
 
@@ -189,7 +198,7 @@ class QlikEngine:
                 {"qPath": "/qHyperCubeDef", "qPages": [page]},
             )["qDataPages"][0]["qMatrix"]
             if not matrix:
-                break
+                raise RuntimeError(f"Qlik returned {top} of {height} rows.")
             rows.extend([cell.get("qText") for cell in row] for row in matrix)
             top += len(matrix)
         return rows
@@ -200,16 +209,22 @@ class QlikEngine:
 
 def resolve_app_id():
     """Read the production app GUID out of the mashup JS, falling back to the
-    last known value if the page cannot be reached or its shape has changed."""
+    last known value if the page cannot be reached."""
     try:
         response = requests.get(MASHUP_JS_URL, timeout=30)
         response.raise_for_status()
-    except requests.RequestException:
+    except requests.RequestException as error:
+        print(
+            f"Warning: could not read the app ID, using {FALLBACK_APP_ID}: {error}",
+            file=sys.stderr,
+        )
         return FALLBACK_APP_ID
 
     pattern = rf"{re.escape(HOST)}'.*?openApp\(\s*'([0-9a-f-]{{36}})'"
     match = re.search(pattern, response.text, re.DOTALL)
-    return match.group(1) if match else FALLBACK_APP_ID
+    if not match:
+        raise RuntimeError(f"No app ID found in {MASHUP_JS_URL}.")
+    return match.group(1)
 
 
 def clean_text(text):
@@ -245,26 +260,53 @@ def format_engine_name(name):
     return name
 
 
+def sis_names(row):
+    names = [
+        format_sis_name(name)
+        for number in range(1, 5)
+        for name in (row.get(f"Instructor{number}") or "").split(",")
+    ]
+    return [name for name in dict.fromkeys(names) if name != "..."]
+
+
 def load_sis_instructors(semester):
     """Prefer SIS instructor names from the current or archived schedule."""
-    for directory in (Path("data"), Path("data/course_data")):
+    for directory in (DATA_DIR, DATA_DIR / "course_data"):
         path = directory / f"{semester}.csv"
         if path.is_file():
             with path.open(encoding="utf-8-sig", newline="") as handle:
                 return {
-                    row["ClassNumber"].strip(): format_sis_name(row["Instructor1"])
+                    row["ClassNumber"].strip(): sis_names(row)
                     for row in csv.DictReader(handle)
                     if row.get("ClassNumber")
                 }
+    print(
+        f"Warning: no schedule for {semester}, using UVA's legal instructor names.",
+        file=sys.stderr,
+    )
     return {}
 
 
-def pick_instructor(sis_name, engine_name):
-    """Prefer the SIS name, falling back to the engine's for sections the
-    semester file does not cover."""
-    if sis_name and sis_name != "...":
-        return sis_name
-    return format_engine_name(engine_name)
+def name_tokens(name):
+    folded = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    return set(re.findall(r"[a-z]+", folded.lower()))
+
+
+def pick_instructor(names, engine_name):
+    """Pick the SIS name closest to the engine's primary instructor, falling
+    back to the engine's name for sections the semester file does not cover."""
+    primary = format_engine_name(engine_name)
+    if not names:
+        return primary
+    surname = name_tokens(primary.split(",")[0])
+
+    def closeness(name):
+        return (
+            bool(surname & name_tokens(name.split(",")[0])),
+            len(name_tokens(primary) & name_tokens(name)),
+        )
+
+    return max(names, key=closeness)
 
 
 def build_rows(term, sections, grades, sis_instructors):
@@ -316,14 +358,19 @@ def build_rows(term, sections, grades, sis_instructors):
     return list(rows.values())
 
 
-def latest_terms(terms):
+def recognized_terms(terms):
     terms_by_date = {}
     for term, _ in terms:
         year, _, season = (term or "").strip().partition(" ")
         if len(year) == 4 and year.isascii() and year.isdigit() and season in SEASON_ORDER:
             terms_by_date[int(year), SEASON_ORDER[season]] = f"{year} {season}"
 
-    return [terms_by_date[key] for key in sorted(terms_by_date, reverse=True)[:2]]
+    return [terms_by_date[key] for key in sorted(terms_by_date, reverse=True)]
+
+
+def csv_path(output_dir, term):
+    year, season = term.split()
+    return output_dir / f"{year}_{season.lower()}.csv"
 
 
 def fetch_term(engine, term):
@@ -338,7 +385,7 @@ def fetch_term(engine, term):
     sections = engine.hypercube(SECTION_DIMENSIONS, [STUDENT_COUNT, COURSE_GPA])
     grades = engine.hypercube(["Class Num", "FOIA Grade"], [STUDENT_COUNT])
     if not sections or not any(grade in GRADE_COLUMNS for _, grade, _ in grades):
-        raise SystemExit(f"UVA returned no grade data for {term}.")
+        raise NoGrades(f"UVA returned no grade data for {term}.")
     return sections, grades
 
 
@@ -471,7 +518,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "semester", nargs="?",
-        help="Semester to fetch, e.g. 2026_spring (default: two newest terms)",
+        help="Semester to fetch, e.g. 2026_spring (default: every term without a CSV)",
     )
     parser.add_argument(
         "--output-dir",
@@ -499,23 +546,36 @@ def main():
     engine = QlikEngine(resolve_app_id())
     try:
         if semester is None:
-            terms = latest_terms(engine.field_values("Term Desc"))
+            terms = recognized_terms(engine.field_values("Term Desc"))
             if not terms:
                 raise SystemExit("UVA's grade app returned no recognized terms.")
             if args.list_terms:
-                for term in terms:
+                for term in terms[:2]:
                     print(term)
                 return
+            if args.compare:
+                terms = terms[:2]
+            else:
+                terms = [
+                    term for term in terms
+                    if not csv_path(args.output_dir, term).is_file()
+                ]
+                if not terms:
+                    print("No new grade terms.")
         else:
             terms = [term]
 
         for term in terms:
-            year, season = term.split()
-            semester = f"{year}_{season.lower()}"
-            path = args.output_dir / f"{semester}.csv"
+            path = csv_path(args.output_dir, term)
             print(f"Comparing {term} with {path}")
-            sections, grades = fetch_term(engine, term)
-            rows = build_rows(term, sections, grades, load_sis_instructors(semester))
+            try:
+                sections, grades = fetch_term(engine, term)
+            except NoGrades as error:
+                if semester is not None:
+                    raise
+                print(f"Warning: {error} Skipping it.", file=sys.stderr)
+                continue
+            rows = build_rows(term, sections, grades, load_sis_instructors(path.stem))
             text = render_csv(rows)
             matches = compare_csv(path, text)
             if not args.compare and not matches:

@@ -28,21 +28,23 @@ jobs:
           python-version: "3.12"
           enable-cache: true
 
-      - name: Fetch the two newest grade terms
-        run: uv run --locked --with websocket-client python fetch_grade_data.py
+      - name: Fetch new grade terms
+        run: |
+          uv run --locked python -m unittest test_fetch_grade_data.py
+          uv run --locked python fetch_grade_data.py
 
-      - name: Commit changed grade CSVs
+      - name: Commit new grade CSVs
         id: commit
         run: |
           git add -- ':(glob)data/grade_data/*.csv'
           if git diff --cached --quiet; then
-            echo "No grade CSV changes."
+            echo "No new grade CSVs."
             exit 0
           fi
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "[Automated]: update grade data"
+          git commit -m "[Automated]: add grade data"
           git pull --rebase origin "$GITHUB_REF_NAME"
           git push
           echo "changed=true" >> "$GITHUB_OUTPUT"
