@@ -7,6 +7,7 @@ Pass --descriptions to fill catalog text. Without that flag, stored descriptions
 
 import csv
 import io
+import json
 import os
 import sys
 from datetime import date, timedelta
@@ -191,6 +192,7 @@ COLUMNS = [
     "Description",
     "Disciplines",
     "Cost",
+    "InstructorEmails",
 ]
 
 
@@ -253,6 +255,17 @@ def discipline_and_cost(labels):
     return disciplines, cost
 
 
+def instructor_emails(instructors):
+    """JSON of instructor name to email, or blank when SIS has no email."""
+    emails = {}
+    for instructor in instructors:
+        name = " ".join((instructor.get("name") or "").split())
+        email = (instructor.get("email") or "").strip().lower()
+        if name not in ("", "-") and email:
+            emails[name] = email
+    return json.dumps(emails) if emails else ""
+
+
 def class_row(course):
     """One loader CSV row. Known attribute codes fill Disciplines and Cost."""
     row = {column: "" for column in COLUMNS}
@@ -275,6 +288,7 @@ def class_row(course):
         labels = labels_from_codes(course.get("crse_attr_value")) or []
     row["Disciplines"], row["Cost"] = discipline_and_cost(labels)
     instructors = course.get("instructors") or []
+    row["InstructorEmails"] = instructor_emails(instructors)
     meetings = course.get("meetings") or []
     for index in range(4):
         slot = index + 1

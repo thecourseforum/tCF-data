@@ -132,6 +132,20 @@ class ListingTests(unittest.TestCase):
         self.assertEqual(row["MeetingDates1"], "08/25/2026 - 12/08/2026")
         self.assertEqual(row["Instructor1"], "Kevin Gaines")
 
+    def test_instructor_emails(self):
+        row = fetch_page.class_row(
+            course(
+                instructors=[
+                    {"name": "Kevin  Gaines", "email": " KKG4B@virginia.edu "},
+                    {"name": "No Email", "email": ""},
+                    {"name": "-", "email": "x@virginia.edu"},
+                    {"name": "Missing Email"},
+                ]
+            )
+        )
+        self.assertEqual(row["InstructorEmails"], '{"Kevin Gaines": "kkg4b@virginia.edu"}')
+        self.assertEqual(fetch_page.class_row(course())["InstructorEmails"], "")
+
     def test_known_codes_fill_discipline_and_cost(self):
         row = fetch_page.class_row(course(crse_attr_value="ASUD-HP,NCLC-NOCOST"))
         self.assertEqual(row["Disciplines"], "Historical Perspectives")
