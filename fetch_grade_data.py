@@ -7,6 +7,7 @@ import argparse
 import csv
 import io
 import json
+import os
 import re
 import sys
 import unicodedata
@@ -29,6 +30,7 @@ FALLBACK_APP_ID = "7fc7c70d-021f-4de0-9efc-97e4f8806e59"
 
 TIMEOUT = 120
 MAX_CELLS = 10000
+MAX_LOST_FRACTION = 0.05
 SEASON_ORDER = {"January": 1, "Spring": 2, "Summer": 3, "Fall": 4}
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -86,8 +88,13 @@ SECTION_DIMENSIONS = [
 ]
 
 
-class NoGrades(SystemExit):
+class RejectedTerm(SystemExit):
     pass
+
+
+def warn(message):
+    prefix = "::warning::" if os.environ.get("GITHUB_ACTIONS") else "Warning: "
+    print(f"{prefix}{message}", file=sys.stderr)
 
 
 class QlikEngine:
@@ -214,10 +221,7 @@ def resolve_app_id():
         response = requests.get(MASHUP_JS_URL, timeout=30)
         response.raise_for_status()
     except requests.RequestException as error:
-        print(
-            f"Warning: could not read the app ID, using {FALLBACK_APP_ID}: {error}",
-            file=sys.stderr,
-        )
+        warn(f"could not read the app ID, using {FALLBACK_APP_ID}: {error}")
         return FALLBACK_APP_ID
 
     pattern = rf"{re.escape(HOST)}'.*?openApp\(\s*'([0-9a-f-]{{36}})'"
@@ -280,10 +284,7 @@ def load_sis_instructors(semester):
                     for row in csv.DictReader(handle)
                     if row.get("ClassNumber")
                 }
-    print(
-        f"Warning: no schedule for {semester}, using UVA's legal instructor names.",
-        file=sys.stderr,
-    )
+    warn(f"no schedule for {semester}, using UVA's legal instructor names.")
     return {}
 
 
@@ -385,7 +386,7 @@ def fetch_term(engine, term):
     sections = engine.hypercube(SECTION_DIMENSIONS, [STUDENT_COUNT, COURSE_GPA])
     grades = engine.hypercube(["Class Num", "FOIA Grade"], [STUDENT_COUNT])
     if not sections or not any(grade in GRADE_COLUMNS for _, grade, _ in grades):
-        raise NoGrades(f"UVA returned no grade data for {term}.")
+        raise RejectedTerm(f"UVA returned no grade data for {term}.")
     return sections, grades
 
 
@@ -498,6 +499,29 @@ def compare_csv(path, generated):
     return same_data
 
 
+def section_keys(rows, columns):
+    keys = set()
+    for row in rows:
+        fields = {name.replace(" ", "").lower(): value for name, value in row.items()}
+        keys.add(tuple(fields[column].strip() for column in columns))
+    return keys
+
+
+def check_lost_sections(path, rows):
+    if not path.is_file():
+        return
+    columns, old_rows = read_csv(path.read_text(encoding="utf-8-sig"))
+    key_columns = ("classnum",)
+    if "classnum" not in {column.replace(" ", "").lower() for column in columns}:
+        key_columns = ("subject", "catalognumber", "classsection")
+    old, new = section_keys(old_rows, key_columns), section_keys(rows, key_columns)
+    lost = len(old - new)
+    if old and lost / len(old) >= MAX_LOST_FRACTION:
+        raise RejectedTerm(
+            f"UVA's data is missing {lost} of the {len(old)} sections in {path.name}."
+        )
+
+
 def write_csv(path, text):
 
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -518,7 +542,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "semester", nargs="?",
-        help="Semester to fetch, e.g. 2026_spring (default: every term without a CSV)",
+        help="Semester to fetch, e.g. 2026_spring (default: every term)",
     )
     parser.add_argument(
         "--output-dir",
@@ -529,13 +553,19 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--compare", action="store_true",
-        help="Compare the selected semester or the two newest terms without writing",
+        help="Compare the selected semester or every term without writing",
     )
     mode.add_argument("--list-terms", action="store_true", help="Print the two newest terms")
+    parser.add_argument(
+        "--force", action="store_true",
+        help="Replace the selected semester even if sections would be lost",
+    )
     args = parser.parse_args()
     semester = args.semester
     if args.list_terms and semester is not None:
         parser.error("--list-terms takes no semester")
+    if args.force and semester is None:
+        parser.error("--force needs a semester")
     if semester is not None:
         semester = semester.lower()
         year, _, season = semester.partition("_")
@@ -553,15 +583,6 @@ def main():
                 for term in terms[:2]:
                     print(term)
                 return
-            if args.compare:
-                terms = terms[:2]
-            else:
-                terms = [
-                    term for term in terms
-                    if not csv_path(args.output_dir, term).is_file()
-                ]
-                if not terms:
-                    print("No new grade terms.")
         else:
             terms = [term]
 
@@ -570,16 +591,18 @@ def main():
             print(f"Comparing {term} with {path}")
             try:
                 sections, grades = fetch_term(engine, term)
-            except NoGrades as error:
+                rows = build_rows(term, sections, grades, load_sis_instructors(path.stem))
+                text = render_csv(rows)
+                matches = compare_csv(path, text)
+                if args.compare or matches:
+                    continue
+                if not args.force:
+                    check_lost_sections(path, rows)
+                write_csv(path, text)
+            except RejectedTerm as error:
                 if semester is not None:
                     raise
-                print(f"Warning: {error} Skipping it.", file=sys.stderr)
-                continue
-            rows = build_rows(term, sections, grades, load_sis_instructors(path.stem))
-            text = render_csv(rows)
-            matches = compare_csv(path, text)
-            if not args.compare and not matches:
-                write_csv(path, text)
+                warn(f"{error} Nothing was written for {term}.")
     finally:
         engine.close()
 

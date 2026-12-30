@@ -25,13 +25,16 @@ The file uses the same columns as `load_semester` (mnemonic, number, instructors
 uv run python fetch_grade_data.py
 uv run python fetch_grade_data.py 2026_spring
 uv run python fetch_grade_data.py --compare
+uv run python fetch_grade_data.py 2026_spring --force
 ```
 
-With no argument, the script fetches every term in the app that has no CSV yet, and does not touch existing files. A term UVA lists without grades is skipped until it has some. UVA can add or correct grades after a term first appears, and the daily run does not pick those up. Pass a term to fetch it again and replace its file. `--compare` prints the differences for that term, or for the two newest terms, and writes nothing.
+With no argument, the script fetches every term in the app and updates each file to match, because UVA can add or correct grades after a term first appears. Terms UVA no longer lists are left alone. Pass a term to fetch only that one. `--compare` prints the differences and writes nothing.
+
+A file is kept as it is, with a warning, when UVA returns no grades for the term or when 5% or more of the sections in the file are missing from UVA's data. Pass a term with `--force` to accept the missing sections. Older versions of every file are in the Git history.
 
 Instructor names come from the term's course file, because UVA's app uses legal names. When a section lists several instructors, the script picks the one closest to UVA's primary instructor.
 
-**Update grade data** (`.github/workflows/update-grade-data.yml`) runs the script once a day at 08:00 UTC, commits any new files, and deploys the site.
+**Update grade data** (`.github/workflows/update-grade-data.yml`) runs the script once a day at 08:00 UTC, commits any changed files, and deploys the site.
 
 ## Static site
 

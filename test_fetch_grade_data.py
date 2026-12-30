@@ -57,20 +57,68 @@ class MainTest(unittest.TestCase):
         ):
             grades.main()
 
-    def test_default_run_only_adds_missing_terms(self):
-        existing = self.output / "2026_spring.csv"
-        existing.write_text("keep me")
+    def write_existing(self, name, count):
+        rows = [
+            dict.fromkeys(grades.OUTPUT_COLUMNS, "0") | {"Class Num": str(10001 + n)}
+            for n in range(count)
+        ]
+        path = self.output / name
+        path.write_text(grades.render_csv(rows))
+        return path, path.read_text()
+
+    def test_default_run_updates_every_term(self):
+        existing, _ = self.write_existing("2026_spring.csv", 1)
         engine = FakeEngine(["2021 January", "2026 Spring", "2026 Summer"])
         self.run_main(engine)
-        self.assertEqual(engine.fetched, ["2026 Summer", "2021 January"])
-        self.assertEqual(existing.read_text(), "keep me")
+        self.assertEqual(engine.fetched, ["2026 Summer", "2026 Spring", "2021 January"])
+        self.assertIn("2026 Spring,CS,2100", existing.read_text())
         self.assertTrue((self.output / "2021_january.csv").is_file())
 
-    def test_default_run_with_nothing_missing_fetches_nothing(self):
-        (self.output / "2026_spring.csv").write_text("keep me")
-        engine = FakeEngine(["2026 Spring"])
-        self.run_main(engine)
-        self.assertEqual(engine.fetched, [])
+    def test_term_that_would_lose_sections_is_kept(self):
+        existing, before = self.write_existing("2026_spring.csv", 20)
+        self.run_main(FakeEngine(["2025 Fall", "2026 Spring"]))
+        self.assertEqual(existing.read_text(), before)
+        self.assertTrue((self.output / "2025_fall.csv").is_file())
+
+    def test_term_that_lost_all_grades_is_kept(self):
+        existing, before = self.write_existing("2026_spring.csv", 1)
+        self.run_main(FakeEngine(["2026 Spring"], empty=["2026 Spring"]))
+        self.assertEqual(existing.read_text(), before)
+
+    def test_unlisted_term_is_kept(self):
+        existing, before = self.write_existing("2015_spring.csv", 1)
+        self.run_main(FakeEngine(["2026 Spring"]))
+        self.assertEqual(existing.read_text(), before)
+
+    def test_named_term_needs_force_to_lose_sections(self):
+        existing, before = self.write_existing("2026_spring.csv", 20)
+        with self.assertRaisesRegex(SystemExit, "19 of the 20 sections"):
+            self.run_main(FakeEngine(["2026 Spring"]), "2026_spring")
+        self.assertEqual(existing.read_text(), before)
+        self.run_main(FakeEngine(["2026 Spring"]), "2026_spring", "--force")
+        self.assertIn("2026 Spring,CS,2100", existing.read_text())
+
+    def test_loss_limit_is_five_percent(self):
+        path, _ = self.write_existing("2026_spring.csv", 100)
+        rows = [{"Class Num": str(10001 + n)} for n in range(100)]
+        grades.check_lost_sections(path, rows[:96])
+        with self.assertRaises(grades.RejectedTerm):
+            grades.check_lost_sections(path, rows[:95])
+
+    def test_loss_check_with_other_header_spelling(self):
+        path = self.output / "2021_spring.csv"
+        path.write_text("TermDesc,ClassNum\n2021 Spring,10001\n")
+        grades.check_lost_sections(path, [{"Class Num": "10001"}])
+        with self.assertRaises(grades.RejectedTerm):
+            grades.check_lost_sections(path, [{"Class Num": "10002"}])
+
+    def test_loss_check_without_class_numbers(self):
+        path = self.output / "2015_spring.csv"
+        path.write_text("Subject,Catalog Number,Class Section\nCS,2100,001\n")
+        row = {"Subject": "CS", "Catalog Number": "2100", "Class Section": "001"}
+        grades.check_lost_sections(path, [row])
+        with self.assertRaises(grades.RejectedTerm):
+            grades.check_lost_sections(path, [row | {"Class Section": "002"}])
 
     def test_term_without_grades_does_not_block_the_others(self):
         self.run_main(FakeEngine(["2026 Summer", "2026 Fall"], empty=["2026 Fall"]))
@@ -80,16 +128,10 @@ class MainTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "no grade data"):
             self.run_main(FakeEngine(["2026 Fall"], empty=["2026 Fall"]), "2026_fall")
 
-    def test_named_term_replaces_its_file(self):
-        existing = self.output / "2026_spring.csv"
-        existing.write_text("old")
-        self.run_main(FakeEngine(["2026 Spring"]), "2026_spring")
-        self.assertIn("2026 Spring,CS,2100", existing.read_text())
-
     def test_compare_writes_nothing(self):
         engine = FakeEngine(["2025 Fall", "2026 Spring", "2026 Summer"])
         self.run_main(engine, "--compare")
-        self.assertEqual(engine.fetched, ["2026 Summer", "2026 Spring"])
+        self.assertEqual(engine.fetched, ["2026 Summer", "2026 Spring", "2025 Fall"])
         self.assertEqual(list(self.output.iterdir()), [])
 
 
@@ -135,7 +177,7 @@ class AppIdTest(unittest.TestCase):
             redirect_stderr(errors),
         ):
             self.assertEqual(grades.resolve_app_id(), grades.FALLBACK_APP_ID)
-        self.assertIn("Warning", errors.getvalue())
+        self.assertIn("could not read the app ID", errors.getvalue())
 
 
 class InstructorTest(unittest.TestCase):
