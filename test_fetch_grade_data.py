@@ -13,7 +13,8 @@ import fetch_grade_data as grades
 
 
 class FakeEngine:
-    def __init__(self, terms, empty=()):
+    def __init__(self, terms, empty=(), broken=()):
+        self.broken = broken
         self.terms = terms
         self.empty = empty
         self.selected = None
@@ -27,6 +28,8 @@ class FakeEngine:
         return value in self.terms
 
     def hypercube(self, dimensions, measures):
+        if self.selected in self.broken:
+            raise RuntimeError("page missing")
         if self.selected in self.empty:
             return []
         if "FOIA Grade" in dimensions:
@@ -98,27 +101,66 @@ class MainTest(unittest.TestCase):
         self.run_main(FakeEngine(["2026 Spring"]), "2026_spring", "--force")
         self.assertIn("2026 Spring,CS,2100", existing.read_text())
 
+    def test_failed_term_does_not_discard_the_others(self):
+        engine = FakeEngine(["2025 Fall", "2026 Spring", "2026 Summer"], broken=["2026 Spring"])
+        with self.assertRaisesRegex(SystemExit, "Failed to fetch 2026 Spring"):
+            self.run_main(engine)
+        self.assertEqual(
+            sorted(path.name for path in self.output.iterdir()), ["2025_fall.csv", "2026_summer.csv"]
+        )
+
+    def test_losing_grade_counts_is_rejected(self):
+        path = self.output / "2026_spring.csv"
+        path.write_text("Class Num,A\n10001,12\n10002,0\n")
+        grades.check_losses(path, [{"Class Num": "10001", "A": 11}, {"Class Num": "10002", "A": 0}])
+        with self.assertRaisesRegex(grades.RejectedTerm, "graded sections"):
+            grades.check_losses(
+                path, [{"Class Num": "10001", "A": 0}, {"Class Num": "10002", "A": 0}]
+            )
+
+    def test_known_instructor_is_not_replaced_by_a_blank(self):
+        path = self.output / "2026_spring.csv"
+        path.write_text(
+            "Class Num,Primary Instructor Name\n10001,...\n10001,\"Doe,Jane\"\n10002,\"Roe,Sam\"\n"
+        )
+        rows = [
+            {"Class Num": "10001", "Primary Instructor Name": "..."},
+            {"Class Num": "10002", "Primary Instructor Name": "Poe,Ann"},
+            {"Class Num": "10003", "Primary Instructor Name": "..."},
+        ]
+        grades.keep_known_instructors(path, rows)
+        self.assertEqual(
+            [row["Primary Instructor Name"] for row in rows], ["Doe,Jane", "Poe,Ann", "..."]
+        )
+
+    def test_unreadable_file_is_rejected(self):
+        path = self.output / "2026_spring.csv"
+        for text in ("Class Num,A\n10001\n", "Name\nx\n"):
+            path.write_text(text)
+            with self.assertRaisesRegex(grades.RejectedTerm, "could not be checked"):
+                grades.check_losses(path, [{"Class Num": "10001", "A": 1}])
+
     def test_loss_limit_is_five_percent(self):
         path, _ = self.write_existing("2026_spring.csv", 100)
         rows = [{"Class Num": str(10001 + n)} for n in range(100)]
-        grades.check_lost_sections(path, rows[:96])
+        grades.check_losses(path, rows[:96])
         with self.assertRaises(grades.RejectedTerm):
-            grades.check_lost_sections(path, rows[:95])
+            grades.check_losses(path, rows[:95])
 
     def test_loss_check_with_other_header_spelling(self):
         path = self.output / "2021_spring.csv"
         path.write_text("TermDesc,ClassNum\n2021 Spring,10001\n")
-        grades.check_lost_sections(path, [{"Class Num": "10001"}])
+        grades.check_losses(path, [{"Class Num": "10001"}])
         with self.assertRaises(grades.RejectedTerm):
-            grades.check_lost_sections(path, [{"Class Num": "10002"}])
+            grades.check_losses(path, [{"Class Num": "10002"}])
 
     def test_loss_check_without_class_numbers(self):
         path = self.output / "2015_spring.csv"
         path.write_text("Subject,Catalog Number,Class Section\nCS,2100,001\n")
         row = {"Subject": "CS", "Catalog Number": "2100", "Class Section": "001"}
-        grades.check_lost_sections(path, [row])
+        grades.check_losses(path, [row])
         with self.assertRaises(grades.RejectedTerm):
-            grades.check_lost_sections(path, [row | {"Class Section": "002"}])
+            grades.check_losses(path, [row | {"Class Section": "002"}])
 
     def test_term_without_grades_does_not_block_the_others(self):
         self.run_main(FakeEngine(["2026 Summer", "2026 Fall"], empty=["2026 Fall"]))
@@ -181,6 +223,12 @@ class AppIdTest(unittest.TestCase):
 
 
 class InstructorTest(unittest.TestCase):
+    def test_named_row_wins_over_a_blank_one(self):
+        section = ["10001", "CS", "2100", "001", "DSA", "Engineering", "...", "1", "12", "4.00"]
+        named = [*section[:6], "Doe,Jane", *section[7:]]
+        rows = grades.build_rows("2026 Spring", [section, named], [], {})
+        self.assertEqual([row["Primary Instructor Name"] for row in rows], ["Doe,Jane"])
+
     def pick(self, engine_name, *instructors):
         row = {f"Instructor{n}": name for n, name in enumerate(instructors, 1)}
         return grades.pick_instructor(grades.sis_names(row), engine_name)
@@ -202,6 +250,7 @@ class InstructorTest(unittest.TestCase):
 
     def test_missing_names(self):
         self.assertEqual(self.pick("James,Daniel", "To Be Announced", ""), "James,Daniel")
+        self.assertEqual(self.pick("James,Daniel", "To be Announced"), "James,Daniel")
         self.assertEqual(self.pick("", "Matthew Hudson"), "Hudson,Matthew")
         self.assertEqual(self.pick("", ""), "...")
 

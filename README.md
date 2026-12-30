@@ -30,9 +30,9 @@ uv run python fetch_grade_data.py 2026_spring --force
 
 With no argument, the script fetches every term in the app and updates each file to match, because UVA can add or correct grades after a term first appears. Terms UVA no longer lists are left alone. Pass a term to fetch only that one. `--compare` prints the differences and writes nothing.
 
-A file is kept as it is, with a warning, when UVA returns no grades for the term or when 5% or more of the sections in the file are missing from UVA's data. Pass a term with `--force` to accept the missing sections. Older versions of every file are in the Git history.
+A file is kept as it is, with a warning, when UVA returns no grades for the term or when 5% or more of the sections in the file, or of those with grades, are missing from UVA's data. Pass a term with `--force` to accept the loss. If a term fails to load, the others are still updated and the job is marked as failed. Older versions of every file are in the Git history.
 
-Instructor names come from the term's course file, because UVA's app uses legal names. When a section lists several instructors, the script picks the one closest to UVA's primary instructor.
+Instructor names come from the term's course file, because UVA's app uses legal names. When a section lists several instructors, the script picks the one closest to UVA's primary instructor. If neither source has a name, the name already in the file is kept.
 
 **Update grade data** (`.github/workflows/update-grade-data.yml`) runs the script once a day at 08:00 UTC, commits any changed files, and deploys the site.
 

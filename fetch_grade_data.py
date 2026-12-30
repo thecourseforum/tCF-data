@@ -243,7 +243,7 @@ def format_sis_name(name):
     output keep matching the Instructor rows load_grades looks them up in.
     """
     name = clean_text(name)
-    if not name or name == "To Be Announced":
+    if not name or name.lower() == "to be announced":
         return "..."
     parts = name.split(",")[0].strip().split()
     if len(parts) < 2:
@@ -259,7 +259,7 @@ def format_engine_name(name):
     marked "...", so anything not in that shape becomes "...".
     """
     name = clean_text(name)
-    if name.count(",") != 1 or name == "To Be Announced":
+    if name.count(",") != 1 or name.lower() == "to be announced":
         return "..."
     return name
 
@@ -332,9 +332,9 @@ def build_rows(term, sections, grades, sis_instructors):
         course_id,
         students,
         gpa,
-    ) in sections:
+    ) in sorted(sections, key=lambda section: format_engine_name(section[6]) == "..."):
         # Co-taught sections repeat the class number once per instructor;
-        # keep the first, which is what the legacy scraper recorded.
+        # keep the first.
         if class_num in rows:
             continue
         row = {
@@ -376,12 +376,12 @@ def csv_path(output_dir, term):
 
 def fetch_term(engine, term):
     if not engine.select("Term Desc", term):
-        raise SystemExit(f"{term} is not available in UVA's grade app.")
+        raise RejectedTerm(f"{term} is not available in UVA's grade app.")
     selected = [
         name for name, state in engine.field_values("Term Desc") if state == "S"
     ]
     if selected != [term]:
-        raise SystemExit(f"Could not verify selection for {term}.")
+        raise RejectedTerm(f"Could not verify selection for {term}.")
 
     sections = engine.hypercube(SECTION_DIMENSIONS, [STUDENT_COUNT, COURSE_GPA])
     grades = engine.hypercube(["Class Num", "FOIA Grade"], [STUDENT_COUNT])
@@ -499,27 +499,57 @@ def compare_csv(path, generated):
     return same_data
 
 
-def section_keys(rows, columns):
-    keys = set()
-    for row in rows:
-        fields = {name.replace(" ", "").lower(): value for name, value in row.items()}
-        keys.add(tuple(fields[column].strip() for column in columns))
-    return keys
+def normalized(row):
+    return {name.replace(" ", "").lower(): str(value).strip() for name, value in row.items()}
 
 
-def check_lost_sections(path, rows):
+def keep_known_instructors(path, rows):
     if not path.is_file():
         return
-    columns, old_rows = read_csv(path.read_text(encoding="utf-8-sig"))
-    key_columns = ("classnum",)
-    if "classnum" not in {column.replace(" ", "").lower() for column in columns}:
-        key_columns = ("subject", "catalognumber", "classsection")
-    old, new = section_keys(old_rows, key_columns), section_keys(rows, key_columns)
-    lost = len(old - new)
-    if old and lost / len(old) >= MAX_LOST_FRACTION:
-        raise RejectedTerm(
-            f"UVA's data is missing {lost} of the {len(old)} sections in {path.name}."
+    try:
+        _, old_rows = read_csv(path.read_text(encoding="utf-8-sig"))
+    except (ValueError, csv.Error):
+        return
+    known = {}
+    for row in map(normalized, old_rows):
+        name = row.get("primaryinstructorname", "...")
+        if name not in ("", "..."):
+            known.setdefault(row.get("classnum"), name)
+    for row in rows:
+        if row["Primary Instructor Name"] == "...":
+            row["Primary Instructor Name"] = known.get(row["Class Num"], "...")
+
+
+def section_keys(rows, columns):
+    return {tuple(row[column] for column in columns) for row in rows}
+
+
+def has_grades(row):
+    return any(row.get(grade.lower(), "") not in ("", "-", "0") for grade in GRADE_COLUMNS)
+
+
+def check_losses(path, rows):
+    if not path.is_file():
+        return
+    try:
+        _, old_rows = read_csv(path.read_text(encoding="utf-8-sig"))
+        old_rows = [normalized(row) for row in old_rows]
+        rows = [normalized(row) for row in rows]
+        columns = ("classnum",)
+        if old_rows and "classnum" not in old_rows[0]:
+            columns = ("subject", "catalognumber", "classsection")
+        sections = section_keys(old_rows, columns), section_keys(rows, columns)
+        graded = tuple(
+            section_keys(filter(has_grades, source), columns) for source in (old_rows, rows)
         )
+    except (ValueError, KeyError, csv.Error) as error:
+        raise RejectedTerm(f"{path.name} could not be checked for losses: {error}.") from error
+    for label, (old, new) in (("sections", sections), ("graded sections", graded)):
+        lost = len(old - new)
+        if old and lost / len(old) >= MAX_LOST_FRACTION:
+            raise RejectedTerm(
+                f"UVA's data is missing {lost} of the {len(old)} {label} in {path.name}."
+            )
 
 
 def write_csv(path, text):
@@ -586,23 +616,32 @@ def main():
         else:
             terms = [term]
 
+        failed = []
         for term in terms:
             path = csv_path(args.output_dir, term)
             print(f"Comparing {term} with {path}")
             try:
                 sections, grades = fetch_term(engine, term)
                 rows = build_rows(term, sections, grades, load_sis_instructors(path.stem))
+                keep_known_instructors(path, rows)
                 text = render_csv(rows)
                 matches = compare_csv(path, text)
                 if args.compare or matches:
                     continue
                 if not args.force:
-                    check_lost_sections(path, rows)
+                    check_losses(path, rows)
                 write_csv(path, text)
             except RejectedTerm as error:
                 if semester is not None:
                     raise
                 warn(f"{error} Nothing was written for {term}.")
+            except (RuntimeError, OSError, websocket.WebSocketException) as error:
+                if semester is not None:
+                    raise
+                warn(f"{term} failed: {error}")
+                failed.append(term)
+        if failed:
+            raise SystemExit(f"Failed to fetch {', '.join(failed)}.")
     finally:
         engine.close()
 
