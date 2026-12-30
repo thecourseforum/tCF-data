@@ -17,6 +17,25 @@ The file uses the same columns as `load_semester` (mnemonic, number, instructors
 
 **Update course data** runs on the schedule in `.github/workflows/update-data.yml`, and when someone starts it from the Actions tab. The cron line runs once a day at 07:30 UTC. Edit that line to change the time. A scheduled run fetches today's term and every later published term, and does not fetch descriptions. A manual run can pass a single term, and can turn on descriptions to refresh every catalog description. A blank result is left unchanged. The job commits only the `data/<year>_<season>.csv` files that changed, in one commit.
 
+## Grade data
+
+`fetch_grade_data.py` reads UVA's [FOIA grade distribution app](https://ira.virginia.edu/university-data-home/grade-distribution-last-5-years) and writes `data/grade_data/<year>_<season>.csv`.
+
+```bash
+uv run python fetch_grade_data.py
+uv run python fetch_grade_data.py 2026_spring
+uv run python fetch_grade_data.py --compare
+uv run python fetch_grade_data.py 2026_spring --force
+```
+
+With no argument, the script fetches every term in the app and updates each file to match, because UVA can add or correct grades after a term first appears. Terms UVA no longer lists are left alone. Pass a term to fetch only that one. `--compare` prints the differences and writes nothing.
+
+A file is kept as it is, with a warning, when UVA returns no grades for the term or when 5% or more of the sections in the file, or of those with grades, are missing from UVA's data. Pass a term with `--force` to accept the loss. If a term fails to load, the others are still updated and the job is marked as failed. Older versions of every file are in the Git history.
+
+Instructor names come from the term's course file, because UVA's app uses legal names. When a section lists several instructors, the script picks the one closest to UVA's primary instructor. If neither source has a name, the name already in the file is kept.
+
+**Update grade data** (`.github/workflows/update-grade-data.yml`) runs the script once a day at 08:00 UTC, commits any changed files, and deploys the site.
+
 ## Static site
 
 Every CSV under `data/` except `data/grade_data/test/` is published to a static site on S3 behind CloudFront. `scripts/build_site.py` writes the site into `_site/` as plain HTML and text, so tools that do not run JavaScript can read it:

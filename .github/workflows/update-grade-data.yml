@@ -28,11 +28,14 @@ jobs:
           python-version: "3.12"
           enable-cache: true
 
-      - name: Fetch the two newest grade terms
-        run: uv run --locked --with websocket-client python fetch_grade_data.py
+      - name: Fetch grade data
+        run: |
+          uv run --locked python -m unittest test_fetch_grade_data.py
+          uv run --locked python fetch_grade_data.py
 
       - name: Commit changed grade CSVs
         id: commit
+        if: ${{ !cancelled() }}
         run: |
           git add -- ':(glob)data/grade_data/*.csv'
           if git diff --cached --quiet; then
@@ -49,7 +52,7 @@ jobs:
 
   deploy:
     needs: update
-    if: needs.update.outputs.changed == 'true'
+    if: ${{ !cancelled() && needs.update.outputs.changed == 'true' }}
     permissions:
       id-token: write
       contents: read
