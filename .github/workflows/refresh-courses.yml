@@ -1,0 +1,37 @@
+name: Refresh past course data
+
+on:
+  push:
+    branches: [refresh-past-courses]
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        term: ["1238", "1242", "1258", "1252", "1266", "1262", "1261", "1256", "1251", "1248", "1246", "1241", "1236", "1232", "1231"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          python-version: "3.12"
+
+      - name: Fetch the term
+        env:
+          PYTHONPATH: .
+          TERM_CODE: ${{ matrix.term }}
+        run: uv run --locked python scripts/refresh_courses.py "$TERM_CODE"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: courses-${{ matrix.term }}
+          path: refreshed/*.csv
+          if-no-files-found: error
