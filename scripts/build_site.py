@@ -34,6 +34,7 @@ COLUMNS = {
         ("Description", "Catalog description."),
         ("Disciplines", 'College of Arts & Sciences requirement areas the section counts for, separated by "$".'),
         ("Cost", 'Course materials label: "No Cost Course Materials" or "Low Cost Course Materials".'),
+        ("InstructorEmails", 'JSON object of instructor name to email, such as {"Jane Doe": "abc2d@virginia.edu"}.'),
     ],
     "grade_data": [
         ("Term Desc", 'Term, such as "2025 Spring".'),
